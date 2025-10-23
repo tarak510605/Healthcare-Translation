@@ -20,36 +20,116 @@ export default async function handler(req, res) {
       });
     }
 
-    const langCodeMap = {
-      'en': 'en_XX',
-      'es': 'es_XX',
-      'fr': 'fr_XX',
-      'de': 'de_DE',
-      'hi': 'hi_IN',
-      'zh': 'zh_CN',
-      'ar': 'ar_AR',
-      'pt': 'pt_XX',
-      'ru': 'ru_RU',
-      'ja': 'ja_XX',
-      'ko': 'ko_KR',
-      'it': 'it_IT',
-      'nl': 'nl_XX',
-      'pl': 'pl_PL',
-      'tr': 'tr_TR',
-      'vi': 'vi_VN',
-      'th': 'th_TH',
-      'id': 'id_ID',
-      'uk': 'uk_UA',
-      'ro': 'ro_RO'
+    console.log('Translating:', { src_lang, tgt_lang, textLength: text.length });
+    
+    const modelMap = {
+      'en-es': 'Helsinki-NLP/opus-mt-en-es',
+      'en-hi': 'Helsinki-NLP/opus-mt-en-hi',
+      'en-fr': 'Helsinki-NLP/opus-mt-en-fr',
+      'en-de': 'Helsinki-NLP/opus-mt-en-de',
+      'en-zh': 'Helsinki-NLP/opus-mt-en-zh',
+      'en-ar': 'Helsinki-NLP/opus-mt-en-ar',
+      'en-pt': 'Helsinki-NLP/opus-mt-en-pt',
+      'en-ru': 'Helsinki-NLP/opus-mt-en-ru',
+      'en-ja': 'Helsinki-NLP/opus-mt-en-jap',
+      'en-ko': 'Helsinki-NLP/opus-mt-en-ko',
+      'en-it': 'Helsinki-NLP/opus-mt-en-it',
+      'en-nl': 'Helsinki-NLP/opus-mt-en-nl',
+      'en-pl': 'Helsinki-NLP/opus-mt-en-pl',
+      'en-tr': 'Helsinki-NLP/opus-mt-en-tr',
+      'en-vi': 'Helsinki-NLP/opus-mt-en-vi',
+      'en-th': 'Helsinki-NLP/opus-mt-en-th',
+      'en-id': 'Helsinki-NLP/opus-mt-en-id',
+      'en-uk': 'Helsinki-NLP/opus-mt-en-uk',
+      'en-ro': 'Helsinki-NLP/opus-mt-en-ro',
+      'es-en': 'Helsinki-NLP/opus-mt-es-en',
+      'hi-en': 'Helsinki-NLP/opus-mt-hi-en',
+      'fr-en': 'Helsinki-NLP/opus-mt-fr-en',
+      'de-en': 'Helsinki-NLP/opus-mt-de-en',
+      'zh-en': 'Helsinki-NLP/opus-mt-zh-en',
+      'ar-en': 'Helsinki-NLP/opus-mt-ar-en',
+      'pt-en': 'Helsinki-NLP/opus-mt-pt-en',
+      'ru-en': 'Helsinki-NLP/opus-mt-ru-en',
+      'ja-en': 'Helsinki-NLP/opus-mt-jap-en',
+      'ko-en': 'Helsinki-NLP/opus-mt-ko-en',
+      'it-en': 'Helsinki-NLP/opus-mt-it-en',
+      'nl-en': 'Helsinki-NLP/opus-mt-nl-en',
+      'pl-en': 'Helsinki-NLP/opus-mt-pl-en',
+      'tr-en': 'Helsinki-NLP/opus-mt-tr-en',
+      'vi-en': 'Helsinki-NLP/opus-mt-vi-en',
+      'th-en': 'Helsinki-NLP/opus-mt-th-en',
+      'id-en': 'Helsinki-NLP/opus-mt-id-en',
+      'uk-en': 'Helsinki-NLP/opus-mt-uk-en',
+      'ro-en': 'Helsinki-NLP/opus-mt-ro-en',
     };
 
-    const srcLangCode = langCodeMap[src_lang] || 'eng_Latn';
-    const tgtLangCode = langCodeMap[tgt_lang] || 'eng_Latn';
-
-    console.log('Calling Hugging Face API with:', { srcLangCode, tgtLangCode, textLength: text.length });
+    const modelKey = `${src_lang}-${tgt_lang}`;
+    let modelName = modelMap[modelKey];
     
+    if (!modelName) {
+      if (src_lang === tgt_lang) {
+        return res.status(200).json({ translatedText: text, success: true });
+      }
+      
+      const intermediateEn = modelMap[`${src_lang}-en`];
+      const enToTarget = modelMap[`en-${tgt_lang}`];
+      
+      if (intermediateEn && enToTarget) {
+        try {
+          const step1Response = await fetch(
+            `https://api-inference.huggingface.co/models/${intermediateEn}`,
+            {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${HF_TOKEN}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ inputs: text }),
+            }
+          );
+
+          if (!step1Response.ok) {
+            throw new Error('First translation step failed');
+          }
+
+          const step1Data = await step1Response.json();
+          const englishText = Array.isArray(step1Data) ? step1Data[0].translation_text : step1Data.translation_text;
+
+          const step2Response = await fetch(
+            `https://api-inference.huggingface.co/models/${enToTarget}`,
+            {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${HF_TOKEN}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ inputs: englishText }),
+            }
+          );
+
+          if (!step2Response.ok) {
+            throw new Error('Second translation step failed');
+          }
+
+          const step2Data = await step2Response.json();
+          const translatedText = Array.isArray(step2Data) ? step2Data[0].translation_text : step2Data.translation_text;
+
+          return res.status(200).json({ translatedText, success: true });
+        } catch (error) {
+          console.error('Two-step translation error:', error);
+          return res.status(500).json({ 
+            error: `Translation from ${src_lang} to ${tgt_lang} not supported directly. Try using English as intermediate language.` 
+          });
+        }
+      }
+      
+      return res.status(400).json({ 
+        error: `Translation from ${src_lang} to ${tgt_lang} is not supported. Try translating through English first.` 
+      });
+    }
+
     const response = await fetch(
-      'https://api-inference.huggingface.co/models/facebook/mbart-large-50-many-to-many-mmt',
+      `https://api-inference.huggingface.co/models/${modelName}`,
       {
         method: 'POST',
         headers: {
@@ -58,10 +138,6 @@ export default async function handler(req, res) {
         },
         body: JSON.stringify({
           inputs: text,
-          parameters: {
-            src_lang: srcLangCode,
-            tgt_lang: tgtLangCode,
-          },
         }),
       }
     );
@@ -104,6 +180,8 @@ export default async function handler(req, res) {
       translatedText = data.translation_text;
     } else if (data.generated_text) {
       translatedText = data.generated_text;
+    } else if (data[0]) {
+      translatedText = data[0];
     }
 
     if (!translatedText) {

@@ -344,12 +344,26 @@ export default function Home() {
                 {languages.find(l => l.code === sourceLang)?.name}
               </span>
             </div>
-            <div className="transcript-content">
-              {originalText || (
-                <span className="placeholder">
-                  {isRecording ? 'Listening... Start speaking' : 'Click "Start Recording" to begin'}
-                </span>
-              )}
+            <div className="transcript-content" style={{ padding: 0 }}>
+              <textarea
+                value={originalText}
+                onChange={(e) => setOriginalText(e.target.value)}
+                placeholder={isRecording ? 'Listening... Speak now' : 'Type here or click "Start Recording"'}
+                disabled={isRecording}
+                style={{
+                  width: '100%',
+                  minHeight: '150px',
+                  border: 'none',
+                  background: 'transparent',
+                  resize: 'vertical',
+                  outline: 'none',
+                  fontFamily: 'inherit',
+                  fontSize: '1rem',
+                  color: 'inherit',
+                  padding: 'var(--spacing-md)',
+                  lineHeight: '1.6'
+                }}
+              />
             </div>
           </div>
 
